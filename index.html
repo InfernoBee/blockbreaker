@@ -6,6 +6,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>SHATTER QUEST — Block Breaker Roguelike</title>
+<meta name="theme-color" content="#0a0a12">
+<link rel="manifest" href="manifest.json">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Rajdhani:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
@@ -892,7 +894,7 @@ input[type="range"]::-webkit-slider-thumb {
   <button class="btn-secondary" style="margin-top:12px;" onclick="startDailyChallenge()">📅 Daily Challenge</button>
   <button class="btn-secondary" style="margin-top:8px;" onclick="showSettings()">⚙ Settings</button>
 
-  <div style="font-size:0.6rem;color:var(--text2);margin-top:16px;text-align:center;opacity:0.6;">v1.1 • Best run: <span id="best-run-display">—</span> • Runs: <span id="total-runs-display">0</span></div>
+  <div style="font-size:0.6rem;color:var(--text2);margin-top:16px;text-align:center;opacity:0.6;"><span id="version-display">v1.1</span> • Best run: <span id="best-run-display">—</span> • Runs: <span id="total-runs-display">0</span></div>
 </div>
 
 <!-- ===== MAP SCREEN ===== -->
@@ -1055,6 +1057,61 @@ input[type="range"]::-webkit-slider-thumb {
 // ============================================================
 
 'use strict';
+
+// ===== BUILD INFO =====
+const BUILD = Object.freeze({
+  version: "1.1.2",
+  date: "2026-02-28",
+});
+
+// ===== UTILITIES =====
+function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+
+// Deterministic PRNG (Mulberry32) for Daily Challenge
+function mulberry32(seed) {
+  let a = seed >>> 0;
+  return function() {
+    a |= 0;
+    a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+let __origMathRandom = null;
+function setSeededRandom(seed) {
+  if(__origMathRandom === null) __origMathRandom = Math.random;
+  Math.random = mulberry32(seed);
+}
+function restoreRandom() {
+  if(__origMathRandom !== null) {
+    Math.random = __origMathRandom;
+    __origMathRandom = null;
+  }
+}
+
+function installPolyfills() {
+  // CanvasRenderingContext2D.roundRect polyfill (older Safari)
+  if(typeof CanvasRenderingContext2D !== 'undefined' && !CanvasRenderingContext2D.prototype.roundRect) {
+    CanvasRenderingContext2D.prototype.roundRect = function(x, y, w, h, r) {
+      const radii = (typeof r === 'number')
+        ? {tl:r,tr:r,br:r,bl:r}
+        : Object.assign({tl:0,tr:0,br:0,bl:0}, r || {});
+      this.beginPath();
+      this.moveTo(x + radii.tl, y);
+      this.lineTo(x + w - radii.tr, y);
+      this.quadraticCurveTo(x + w, y, x + w, y + radii.tr);
+      this.lineTo(x + w, y + h - radii.br);
+      this.quadraticCurveTo(x + w, y + h, x + w - radii.br, y + h);
+      this.lineTo(x + radii.bl, y + h);
+      this.quadraticCurveTo(x, y + h, x, y + h - radii.bl);
+      this.lineTo(x, y + radii.tl);
+      this.quadraticCurveTo(x, y, x + radii.tl, y);
+      return this;
+    };
+  }
+}
 
 // ===== CONSTANTS =====
 const CANVAS_W = 390;
@@ -1605,6 +1662,7 @@ class ParticleSystem {
 // ===== GAME STATE =====
 let Game = {};
 let selectedChar = 'ARCHER';
+let lastStartOpts = null;
 
 const Characters = {
   ARCHER: {
@@ -1891,18 +1949,31 @@ function initCanvas() {
 }
 
 let scaleX = 1, scaleY = 1, offsetX = 0, offsetY = 0;
+let screenW = window.innerWidth, screenH = window.innerHeight;
 
 function resizeCanvas() {
-  const dpr = window.devicePixelRatio || 1;
+  const rawDpr = window.devicePixelRatio || 1;
+  // Cap DPR for performance on some phones (still looks crisp)
+  const dpr = Math.max(1, Math.min(2, rawDpr));
   const W = window.innerWidth;
   const H = window.innerHeight;
+
+  // Store for draw() background clears
+  screenW = W; screenH = H;
+
   canvas.style.width = W + 'px';
   canvas.style.height = H + 'px';
-  canvas.width = W * dpr;
-  canvas.height = H * dpr;
-  ctx.scale(dpr, dpr);
+  canvas.width = Math.floor(W * dpr);
+  canvas.height = Math.floor(H * dpr);
 
-  // Letterbox scaling
+  // Reset transform (prevents cumulative scaling on resize/orientation change)
+  if (ctx.setTransform) ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  else {
+    if (ctx.resetTransform) ctx.resetTransform();
+    ctx.scale(dpr, dpr);
+  }
+
+  // Letterbox scaling (in CSS pixels)
   const gameAspect = CANVAS_W / CANVAS_H;
   const screenAspect = W / H;
   if (screenAspect < gameAspect) {
@@ -2267,6 +2338,14 @@ function update(dt) {
         spawnFloatText(b.x+b.w/2, b.y, `CRIT! ${Math.floor(dmg)}`, '#ffcc00');
       }
 
+
+      // Archer passive: CRIT "splits" into an extra damage pop to the boss HP bar
+      if(isCrit && selectedChar === 'ARCHER') {
+        const split = Math.max(1, Math.floor(dmg * 0.35));
+        Game.enemyHp = Math.max(0, (Game.enemyHp||0) - split);
+        particles.spark(b.x + b.w/2, b.y + b.h/2, '#00f5ff', 6);
+        spawnFloatText(b.x + b.w/2, b.y - 18, `SPLIT +${split}`, '#00f5ff');
+      }
       b.hp -= dmg;
       Game.combo++;
       updateCombo();
@@ -2785,11 +2864,11 @@ function gameOver() {
 
 // ===== DRAW =====
 function draw() {
-  ctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+  ctx.clearRect(0, 0, screenW, screenH);
 
   // BG
   ctx.fillStyle = '#0a0a12';
-  ctx.fillRect(0,0,window.innerWidth,window.innerHeight);
+  ctx.fillRect(0,0,screenW,screenH);
 
   ctx.save();
   ctx.translate(offsetX + shake.x, offsetY + shake.y);
@@ -4459,12 +4538,20 @@ function selectChar(char) {
 }
 
 // ===== START GAME =====
-function startGame() {
+function startGame(opts = {}) {
   Audio.init();
   Audio.startMusic();
 
+  // Daily Challenge uses seeded randomness for consistent runs
+  const mode = opts.mode || 'normal';
+  const dailySeed = (mode === 'daily' && Number.isFinite(opts.dailySeed)) ? (opts.dailySeed|0) : null;
+  restoreRandom();
+  if(dailySeed !== null) setSeededRandom(dailySeed);
+
   const charDef = Characters[selectedChar];
   Game = {
+    mode,
+    seed: dailySeed,
     hp: charDef.maxHp,
     maxHp: charDef.maxHp,
     shield: charDef.startShield || 0,
@@ -4497,9 +4584,13 @@ function startGame() {
   if(charDef.ballSpeedBonus) Game.ballSpeedMult = (Game.ballSpeedMult||1) * charDef.ballSpeedBonus;
   if(charDef.goldMultBonus)  Game.goldMult = (Game.goldMult||1) * charDef.goldMultBonus;
 
+  // Persist last start options (so Retry keeps Daily vs Normal)
+  lastStartOpts = { ...opts };
+
   document.getElementById('title-screen').classList.add('hidden');
   document.getElementById('gameover-overlay').classList.add('hidden');
   document.getElementById('skill-icon').textContent = charDef.skillIcon;
+
   // Fixed ergonomic skill button
   const fixedBtn = document.getElementById('skill-btn-fixed');
   fixedBtn.classList.remove('hidden');
@@ -4521,11 +4612,13 @@ function retryRun() {
     const el = document.getElementById(id);
     if(el) el.classList.add('hidden');
   });
-  startGame();
+  startGame(lastStartOpts || {});
 }
 
 function quitToMenu() {
   gameActive = false;
+  restoreRandom();
+  lastStartOpts = null;
   Game.fightActive = false;
   document.getElementById('pause-overlay').classList.add('hidden');
   document.getElementById('gameover-overlay').classList.add('hidden');
@@ -4705,7 +4798,10 @@ function drawCharPortraits() {
 function startDailyChallenge() {
   // Generate a seed from today's date
   const today = new Date();
-  const dateStr = `${today.getFullYear()}-${today.getMonth()}-${today.getDate()}`;
+  const y = today.getUTCFullYear();
+  const m = String(today.getUTCMonth()+1).padStart(2,'0');
+  const d = String(today.getUTCDate()).padStart(2,'0');
+  const dateStr = `${y}-${m}-${d}`;
   let seed = 0;
   for(let i=0;i<dateStr.length;i++) seed = (seed * 31 + dateStr.charCodeAt(i)) & 0x7fffffff;
 
@@ -4728,19 +4824,34 @@ function startDailyChallenge() {
   const btn = document.createElement('button');
   btn.className = 'btn-primary';
   btn.textContent = '⚡ Start Challenge!';
-  btn.onclick = () => { document.body.removeChild(overlay); startGame(); };
+  btn.onclick = () => { document.body.removeChild(overlay); startGame({ mode:'daily', dailySeed: seed }); };
   overlay.appendChild(btn);
   document.body.appendChild(overlay);
 }
 
 // ===== MAIN INIT =====
 function init() {
+  installPolyfills();
   SaveSystem.load();
   initCanvas();
   initInput();
   initTutorial();
+
+  // Version stamp
+  const verEl = document.getElementById('version-display');
+  if(verEl) verEl.textContent = `v${BUILD.version} • ${BUILD.date}`;
+
   // Title animation loop
   setInterval(drawTitleArt, 100);
+
+  // Pause if page is backgrounded (battery + stops accidental deaths)
+  document.addEventListener('visibilitychange', () => {
+    if(document.hidden && gameActive && !paused) {
+      paused = true;
+      const po = document.getElementById('pause-overlay');
+      if(po) po.classList.remove('hidden');
+    }
+  });
 
   // Best run display
   document.getElementById('best-run-display').textContent = `${SaveSystem.getMeta().bestScore} 💰`;
@@ -4752,7 +4863,6 @@ function init() {
 }
 
 window.addEventListener('DOMContentLoaded', init);
-window.addEventListener('resize', () => { setTimeout(resizeCanvas, 100); });
 </script>
 </body>
 </html>
