@@ -1267,54 +1267,213 @@ const Audio = (() => {
            playReward, playDeath, playPaddle, playGoldPickup, playPhaseChange, startMusic, stopMusic };
 })();
 
-// ===== UPGRADE DATABASE (25+ upgrades) =====
+// ===== UPGRADE DATABASE =====
+// Each upgrade has `levels`: array of {desc, effect, revert} per rank.
+// `effect(g)` applies the level. `revert(g)` undoes the previous level before applying next.
+// If no levels array, upgrade is one-time (booleans, unique effects).
+
 const UPGRADES = [
-  // BALL MODS
-  { id:'multiball', name:'Multiball', icon:'🎱', tag:'ball', rarity:'rare', desc:'Launch an extra ball permanently.', effect: g => { g.extraBalls = (g.extraBalls||0)+1; } },
-  { id:'speed_up', name:'Steady Aim', icon:'🎯', tag:'ball', rarity:'common', desc:'Ball speed -15%. Easier to aim and control.', effect: g => { g.ballSpeedMult = (g.ballSpeedMult||1)*0.85; } },
-  { id:'heavy_ball', name:'Wrecking Ball', icon:'🔴', tag:'ball', rarity:'rare', desc:'Ball is 40% bigger. +20% damage.', effect: g => { g.ballSizeMult=(g.ballSizeMult||1)*1.4; g.ballDamageMult=(g.ballDamageMult||1)*1.2; } },
-  { id:'explosive_ball', name:'Grenade Round', icon:'💥', tag:'ball', rarity:'epic', desc:'Hits create small AoE explosions.', effect: g => { g.explosiveBall = true; } },
-  { id:'pierce', name:'Piercing Shot', icon:'🏹', tag:'ball', rarity:'rare', desc:'Ball pierces through weak blocks.', effect: g => { g.pierceBall = true; } },
-  { id:'magnet_ball', name:'Magnetize', icon:'🧲', tag:'ball', rarity:'common', desc:'Ball slightly follows paddle angle.', effect: g => { g.magnetBall = true; } },
-  { id:'crit_chance', name:'Critical Eye', icon:'👁', tag:'ball', rarity:'common', desc:'Crit chance +15%.', effect: g => { g.critChance = (g.critChance||0.05)+0.15; } },
-  { id:'crit_dmg', name:'Deathblow', icon:'☠', tag:'ball', rarity:'rare', desc:'Crit damage x2 → x3.', effect: g => { g.critMult = (g.critMult||2)+1; } },
-  { id:'chain_hit', name:'Chain Lightning', icon:'⚡', tag:'ball', rarity:'epic', desc:'Hits jump to 1 adjacent block.', effect: g => { g.chainHit = true; } },
-  { id:'lifesteal', name:'Vampiric', icon:'🩸', tag:'ball', rarity:'epic', desc:'Heal 1 HP per block broken.', effect: g => { g.lifesteal = true; } },
 
-  // PADDLE MODS
-  { id:'wider_paddle', name:'Wide Stance', icon:'↔', tag:'paddle', rarity:'common', desc:'Paddle width +25%.', effect: g => { g.paddleWidthMult = (g.paddleWidthMult||1)*1.25; } },
-  { id:'bouncer', name:'Precision Bounce', icon:'🏓', tag:'paddle', rarity:'common', desc:'Better angle control off the paddle. Ball speed stays predictable.', effect: g => { g.paddleBounceMult=(g.paddleBounceMult||1)*0.98; g.paddleAngleControl=(g.paddleAngleControl||1)*1.3; } },
-  { id:'spike_paddle', name:'Spiked Rim', icon:'⚙', tag:'paddle', rarity:'rare', desc:'Paddle edges deal 2x damage.', effect: g => { g.spikePaddle=true; } },
-  { id:'shield_gen', name:'Shield Matrix', icon:'🛡', tag:'paddle', rarity:'rare', desc:'Start each fight with 15 shield.', effect: g => { g.startShield=(g.startShield||0)+15; } },
-  { id:'magnet_paddle', name:'Ball Return', icon:'🔁', tag:'paddle', rarity:'epic', desc:'Ball auto-returns to paddle once per room.', effect: g => { g.ballReturn=(g.ballReturn||0)+1; } },
+  // ── BALL MODS ────────────────────────────────────────────────
+  {
+    id:'multiball', name:'Multiball', icon:'🎱', tag:'ball', rarity:'rare',
+    levels:[
+      { desc:'Launch 1 extra ball permanently.',         effect: g => { g.extraBalls=(g.extraBalls||0)+1; } },
+      { desc:'Launch 2 extra balls permanently.',        effect: g => { g.extraBalls=(g.extraBalls||0)+1; } },
+      { desc:'Launch 3 extra balls permanently.',        effect: g => { g.extraBalls=(g.extraBalls||0)+1; } },
+    ]
+  },
+  {
+    id:'speed_up', name:'Steady Aim', icon:'🎯', tag:'ball', rarity:'common',
+    levels:[
+      { desc:'Ball speed -15%. Easier to aim.',          effect: g => { g.ballSpeedMult=(g.ballSpeedMult||1)*0.85; },  revert: g => { g.ballSpeedMult=(g.ballSpeedMult||1)/0.85; } },
+      { desc:'Ball speed -28% total.',                   effect: g => { g.ballSpeedMult=(g.ballSpeedMult||1)*0.85; },  revert: g => { g.ballSpeedMult=(g.ballSpeedMult||1)/0.85; } },
+      { desc:'Ball speed -39% total. Max control.',      effect: g => { g.ballSpeedMult=(g.ballSpeedMult||1)*0.85; } },
+    ]
+  },
+  {
+    id:'heavy_ball', name:'Wrecking Ball', icon:'🔴', tag:'ball', rarity:'rare',
+    levels:[
+      { desc:'Ball +40% size, +20% damage.',
+        effect:  g => { g.ballSizeMult=(g.ballSizeMult||1)*1.4;  g.ballDamageMult=(g.ballDamageMult||1)*1.2; },
+        revert:  g => { g.ballSizeMult=(g.ballSizeMult||1)/1.4;  g.ballDamageMult=(g.ballDamageMult||1)/1.2; } },
+      { desc:'Ball +96% size, +44% damage.',
+        effect:  g => { g.ballSizeMult=(g.ballSizeMult||1)*1.4;  g.ballDamageMult=(g.ballDamageMult||1)*1.2; },
+        revert:  g => { g.ballSizeMult=(g.ballSizeMult||1)/1.4;  g.ballDamageMult=(g.ballDamageMult||1)/1.2; } },
+      { desc:'Ball +174% size, +73% damage. Colossal.',
+        effect:  g => { g.ballSizeMult=(g.ballSizeMult||1)*1.4;  g.ballDamageMult=(g.ballDamageMult||1)*1.2; } },
+    ]
+  },
+  {
+    id:'crit_chance', name:'Critical Eye', icon:'👁', tag:'ball', rarity:'common',
+    levels:[
+      { desc:'Crit chance +10%.',  effect: g => { g.critChance=(g.critChance||0.05)+0.10; }, revert: g => { g.critChance=(g.critChance||0.05)-0.10; } },
+      { desc:'Crit chance +20% total.',  effect: g => { g.critChance=(g.critChance||0.05)+0.10; }, revert: g => { g.critChance=(g.critChance||0.05)-0.10; } },
+      { desc:'Crit chance +30% total.',  effect: g => { g.critChance=(g.critChance||0.05)+0.10; }, revert: g => { g.critChance=(g.critChance||0.05)-0.10; } },
+      { desc:'Crit chance +40% total. Near-guaranteed!',  effect: g => { g.critChance=(g.critChance||0.05)+0.10; } },
+    ]
+  },
+  {
+    id:'crit_dmg', name:'Deathblow', icon:'☠', tag:'ball', rarity:'rare',
+    levels:[
+      { desc:'Crit multiplier: ×3.',   effect: g => { g.critMult=(g.critMult||2)+1; }, revert: g => { g.critMult=(g.critMult||2)-1; } },
+      { desc:'Crit multiplier: ×4.',   effect: g => { g.critMult=(g.critMult||2)+1; }, revert: g => { g.critMult=(g.critMult||2)-1; } },
+      { desc:'Crit multiplier: ×5. Annihilating.',   effect: g => { g.critMult=(g.critMult||2)+1; } },
+    ]
+  },
+  {
+    id:'wider_paddle', name:'Wide Stance', icon:'↔', tag:'paddle', rarity:'common',
+    levels:[
+      { desc:'Paddle width +25%.',   effect: g => { g.paddleWidthMult=(g.paddleWidthMult||1)*1.25; }, revert: g => { g.paddleWidthMult=(g.paddleWidthMult||1)/1.25; } },
+      { desc:'Paddle width +56% total.',   effect: g => { g.paddleWidthMult=(g.paddleWidthMult||1)*1.25; }, revert: g => { g.paddleWidthMult=(g.paddleWidthMult||1)/1.25; } },
+      { desc:'Paddle width +95% total. Near double.',   effect: g => { g.paddleWidthMult=(g.paddleWidthMult||1)*1.25; } },
+    ]
+  },
+  {
+    id:'shield_gen', name:'Shield Matrix', icon:'🛡', tag:'paddle', rarity:'rare',
+    levels:[
+      { desc:'Start each fight with 15 shield.',  effect: g => { g.startShield=(g.startShield||0)+15; }, revert: g => { g.startShield=(g.startShield||0)-15; } },
+      { desc:'Start each fight with 30 shield.',  effect: g => { g.startShield=(g.startShield||0)+15; }, revert: g => { g.startShield=(g.startShield||0)-15; } },
+      { desc:'Start each fight with 45 shield.',  effect: g => { g.startShield=(g.startShield||0)+15; } },
+    ]
+  },
+  {
+    id:'relic_anchor', name:'Iron Anchor', icon:'⚓', tag:'relic', rarity:'rare',
+    levels:[
+      { desc:'+20 max HP.',   effect: g => { g.maxHp+=20; g.hp=Math.min(g.hp+20,g.maxHp); } },
+      { desc:'+40 max HP total.',   effect: g => { g.maxHp+=20; g.hp=Math.min(g.hp+20,g.maxHp); } },
+      { desc:'+60 max HP total.',   effect: g => { g.maxHp+=20; g.hp=Math.min(g.hp+20,g.maxHp); } },
+    ]
+  },
+  {
+    id:'relic_dice', name:'Lucky Dice', icon:'🎲', tag:'relic', rarity:'common',
+    levels:[
+      { desc:'+15% gold from all sources.',   effect: g => { g.goldMult=(g.goldMult||1)*1.15; }, revert: g => { g.goldMult=(g.goldMult||1)/1.15; } },
+      { desc:'+32% gold total.',              effect: g => { g.goldMult=(g.goldMult||1)*1.15; }, revert: g => { g.goldMult=(g.goldMult||1)/1.15; } },
+      { desc:'+52% gold total. Treasure magnet.',  effect: g => { g.goldMult=(g.goldMult||1)*1.15; } },
+    ]
+  },
+  {
+    id:'relic_clock', name:'Chronopiece', icon:'🕰', tag:'relic', rarity:'legendary',
+    levels:[
+      { desc:'Skill cooldowns -30%.',   effect: g => { g.cdReduction=(g.cdReduction||1)*0.7; }, revert: g => { g.cdReduction=(g.cdReduction||1)/0.7; } },
+      { desc:'Skill cooldowns -51% total.',   effect: g => { g.cdReduction=(g.cdReduction||1)*0.7; }, revert: g => { g.cdReduction=(g.cdReduction||1)/0.7; } },
+      { desc:'Skill cooldowns -66% total. Near-instant.',   effect: g => { g.cdReduction=(g.cdReduction||1)*0.7; } },
+    ]
+  },
+  {
+    id:'bouncer', name:'Precision Bounce', icon:'🏓', tag:'paddle', rarity:'common',
+    levels:[
+      { desc:'Angle control +30%.',   effect: g => { g.paddleAngleControl=(g.paddleAngleControl||1)*1.3; }, revert: g => { g.paddleAngleControl=(g.paddleAngleControl||1)/1.3; } },
+      { desc:'Angle control +69% total.',   effect: g => { g.paddleAngleControl=(g.paddleAngleControl||1)*1.3; }, revert: g => { g.paddleAngleControl=(g.paddleAngleControl||1)/1.3; } },
+      { desc:'Angle control +120% total. Perfect aim.',   effect: g => { g.paddleAngleControl=(g.paddleAngleControl||1)*1.3; } },
+    ]
+  },
+  {
+    id:'magnet_paddle', name:'Ball Return', icon:'🔁', tag:'paddle', rarity:'epic',
+    levels:[
+      { desc:'Auto-return ball 1× per fight.',   effect: g => { g.ballReturn=(g.ballReturn||0)+1; } },
+      { desc:'Auto-return ball 2× per fight.',   effect: g => { g.ballReturn=(g.ballReturn||0)+1; } },
+      { desc:'Auto-return ball 3× per fight.',   effect: g => { g.ballReturn=(g.ballReturn||0)+1; } },
+    ]
+  },
 
-  // SKILLS
-  { id:'time_slow', name:'Bullet Time', icon:'⏱', tag:'skill', rarity:'rare', desc:'Slow time 50% for 3 seconds. CD: 15s.', cooldown:15, effect: g => {} },
-  { id:'laser_beam', name:'Laser Volley', icon:'🔫', tag:'skill', rarity:'epic', desc:'Fire 5 laser beams across screen. CD: 12s.', cooldown:12, effect: g => {} },
-  { id:'bomb_drop', name:'Cluster Bomb', icon:'💣', tag:'skill', rarity:'rare', desc:'Drop 3 bombs dealing 20 each. CD: 10s.', cooldown:10, effect: g => {} },
-  { id:'shield_wall', name:'Barrier', icon:'🛡', tag:'skill', rarity:'common', desc:'Block 1 ball loss. CD: 8s.', cooldown:8, effect: g => {} },
-  { id:'gravity_field', name:'Black Hole', icon:'🌀', tag:'skill', rarity:'epic', desc:'Pull all blocks down, deal 15 AoE. CD: 20s.', cooldown:20, effect: g => {} },
+  // ── ONE-TIME UPGRADES (no stacking, disappear once owned) ────
+  { id:'explosive_ball', name:'Grenade Round', icon:'💥', tag:'ball', rarity:'epic',   desc:'Hits create small AoE explosions.', effect: g => { g.explosiveBall=true; } },
+  { id:'pierce',         name:'Piercing Shot', icon:'🏹', tag:'ball', rarity:'rare',   desc:'Ball pierces through weak blocks.', effect: g => { g.pierceBall=true; } },
+  { id:'magnet_ball',    name:'Magnetize',     icon:'🧲', tag:'ball', rarity:'common', desc:'Ball gently follows paddle angle.', effect: g => { g.magnetBall=true; } },
+  { id:'chain_hit',      name:'Chain Lightning',icon:'⚡',tag:'ball', rarity:'epic',   desc:'Hits jump to 1 adjacent block.',   effect: g => { g.chainHit=true; } },
+  { id:'lifesteal',      name:'Vampiric',       icon:'🩸',tag:'ball', rarity:'epic',   desc:'Heal 1 HP per block broken.',      effect: g => { g.lifesteal=true; } },
+  { id:'spike_paddle',   name:'Spiked Rim',     icon:'⚙', tag:'paddle',rarity:'rare', desc:'Paddle edges deal 2× damage.',    effect: g => { g.spikePaddle=true; } },
+  { id:'relic_skull',    name:'Berserker Skull',icon:'💀', tag:'relic',rarity:'legendary',desc:'Below 30% HP: +50% ball damage.',effect: g => { g.berserker=true; } },
+  { id:'relic_gem',      name:'Prismatic Gem',  icon:'💎', tag:'relic',rarity:'epic',  desc:'Every 10 combo: deal 30 bonus dmg.',effect: g => { g.comboBonus=true; } },
+  { id:'relic_heart',    name:'Stone Heart',    icon:'🫀', tag:'relic',rarity:'rare',  desc:'Lose ball: take 5 dmg instead of 10.',effect: g => { g.toughness=true; } },
+  { id:'relic_mirror',   name:'Mirror Shard',   icon:'🪞', tag:'relic',rarity:'epic',  desc:'5% chance to reflect damage.',    effect: g => { g.reflect=true; } },
+  { id:'multishot',      name:'Twin Barrels',   icon:'🔫', tag:'ball', rarity:'legendary',desc:'Start each fight with 2 balls.',effect: g => { g.startBalls=(g.startBalls||1)+1; } },
+  { id:'poison_ball',    name:'Venom Coat',     icon:'🧪', tag:'ball', rarity:'rare',  desc:'Ball poisons blocks: stacking damage per hit.',effect: g => { g.poisonBall=true; } },
+  { id:'ricochet',       name:'Ricochet King',  icon:'🎳', tag:'ball', rarity:'epic',  desc:'Ball gains +0.3 speed per bounce.', effect: g => { g.ricochetBall=true; } },
+  { id:'frost_ball',     name:'Frost Shell',    icon:'❄',  tag:'ball', rarity:'rare',  desc:'20% chance to freeze a block for 2s.',effect: g => { g.frostBall=true; } },
+  { id:'relic_thief',    name:"Thief's Mark",   icon:'🗝', tag:'relic',rarity:'rare',  desc:'+25% gold from blocks & fights.',  effect: g => { g.goldMult=(g.goldMult||1)*1.25; } },
+  { id:'relic_phoenix',  name:'Phoenix Feather',icon:'🔥', tag:'relic',rarity:'legendary',desc:'Once per run: survive fatal damage at 1 HP.',effect: g => { g.phoenixActive=true; } },
 
-  // RELICS (passives)
-  { id:'relic_anchor', name:'Iron Anchor', icon:'⚓', tag:'relic', rarity:'rare', desc:'+20 max HP.', effect: g => { g.maxHp+=20; g.hp=Math.min(g.hp+20,g.maxHp); } },
-  { id:'relic_dice', name:'Lucky Dice', icon:'🎲', tag:'relic', rarity:'common', desc:'+10% gold from all sources.', effect: g => { g.goldMult=(g.goldMult||1)*1.1; } },
-  { id:'relic_skull', name:'Berserker Skull', icon:'💀', tag:'relic', rarity:'legendary', desc:'Below 30% HP, +50% ball damage.', effect: g => { g.berserker=true; } },
-  { id:'relic_clock', name:'Chronopiece', icon:'🕰', tag:'relic', rarity:'legendary', desc:'Skill cooldowns -30%.', effect: g => { g.cdReduction=(g.cdReduction||1)*0.7; } },
-  { id:'relic_gem', name:'Prismatic Gem', icon:'💎', tag:'relic', rarity:'epic', desc:'Every 10 combo, deal 30 bonus damage.', effect: g => { g.comboBonus=true; } },
-  { id:'relic_heart', name:'Stone Heart', icon:'🫀', tag:'relic', rarity:'rare', desc:'Lose ball: take 5 dmg instead of 10.', effect: g => { g.toughness=true; } },
-  { id:'relic_mirror', name:'Mirror Shard', icon:'🪞', tag:'relic', rarity:'epic', desc:'5% chance to reflect a hit back to enemy.', effect: g => { g.reflect=true; } },
-  { id:'multishot', name:'Twin Barrels', icon:'🔫', tag:'ball', rarity:'legendary', desc:'Start each fight with 2 balls.', effect: g => { g.startBalls=(g.startBalls||1)+1; } },
-
-  // NEW UPGRADES
-  { id:'poison_ball', name:'Venom Coat', icon:'🧪', tag:'ball', rarity:'rare', desc:'Ball applies poison: deals 1 extra dmg per bounce.', effect: g => { g.poisonBall=true; } },
-  { id:'ricochet', name:'Ricochet King', icon:'🎳', tag:'ball', rarity:'epic', desc:'Ball gains +0.5 speed each bounce (capped).', effect: g => { g.ricochetBall=true; } },
-  { id:'frost_ball', name:'Frost Shell', icon:'❄', tag:'ball', rarity:'rare', desc:'20% chance to freeze a block for 2s.', effect: g => { g.frostBall=true; } },
-  { id:'wider_paddle2', name:'Mega Stance', icon:'⬅➡', tag:'paddle', rarity:'epic', desc:'Paddle width +40%. (stacks with Wide Stance)', effect: g => { g.paddleWidthMult=(g.paddleWidthMult||1)*1.4; } },
-  { id:'relic_thief', name:'Thief\'s Mark', icon:'🗝', tag:'relic', rarity:'rare', desc:'+25% gold from blocks & fights.', effect: g => { g.goldMult=(g.goldMult||1)*1.25; } },
-  { id:'relic_phoenix', name:'Phoenix Feather', icon:'🔥', tag:'relic', rarity:'legendary', desc:'Once per run: survive fatal damage at 1 HP.', effect: g => { g.phoenixActive=true; } },
-  { id:'relic_compass', name:'Navigator\'s Compass', icon:'🧭', tag:'relic', rarity:'epic', desc:'Map shows all node types 1 row ahead.', effect: g => { g.compassActive=true; } },
-  { id:'smoke_screen', name:'Smoke Screen', icon:'💨', tag:'skill', rarity:'rare', desc:'Brief invincibility window. CD: 8s.', cooldown:8, effect: g => {} },
+  // ── SKILL UPGRADES ───────────────────────────────────────────
+  { id:'time_slow',    name:'Bullet Time',  icon:'⏱', tag:'skill', rarity:'rare',   desc:'Slow time 50% for 3s. CD: 15s.',  cooldown:15, effect: g => {} },
+  { id:'laser_beam',   name:'Laser Volley', icon:'🔦', tag:'skill', rarity:'epic',   desc:'Fire 5 laser beams. CD: 12s.',    cooldown:12, effect: g => {} },
+  { id:'bomb_drop',    name:'Cluster Bomb', icon:'💣', tag:'skill', rarity:'rare',   desc:'Drop 3 bombs (20 dmg). CD: 10s.',cooldown:10, effect: g => {} },
+  { id:'shield_wall',  name:'Barrier',      icon:'🛡', tag:'skill', rarity:'common', desc:'Block 1 ball loss. CD: 8s.',      cooldown:8,  effect: g => {} },
+  { id:'gravity_field',name:'Black Hole',   icon:'🌀', tag:'skill', rarity:'epic',   desc:'AoE 15 dmg pull. CD: 20s.',      cooldown:20, effect: g => {} },
 ];
+
+// ── HELPER: get upgrade level owned by player ───────────────
+function getOwnedLevel(id) {
+  if(!Game.upgradeLevels) return 0;
+  return Game.upgradeLevels[id] || 0;
+}
+
+// ── HELPER: apply an upgrade (new or levelled up) ───────────
+function applyUpgrade(upg) {
+  if(!Game.upgradeLevels) Game.upgradeLevels = {};
+  const currentLevel = Game.upgradeLevels[upg.id] || 0;
+
+  if(upg.levels) {
+    // Stackable upgrade
+    const nextLevel = currentLevel + 1;
+    const nextData = upg.levels[nextLevel - 1]; // 0-indexed
+    if(!nextData) return; // maxed out, shouldn't be offered
+
+    // Revert previous level if there is one
+    if(currentLevel > 0) {
+      const prevData = upg.levels[currentLevel - 1];
+      if(prevData && prevData.revert) prevData.revert(Game);
+    }
+
+    nextData.effect(Game);
+    Game.upgradeLevels[upg.id] = nextLevel;
+
+    // Update the stored upgrade object so desc reflects current level
+    const existing = (Game.upgrades||[]).find(u => u.id === upg.id);
+    if(existing) {
+      existing.level = nextLevel;
+      existing.desc = nextData.desc;
+    } else {
+      if(!Game.upgrades) Game.upgrades = [];
+      Game.upgrades.push({ ...upg, level: nextLevel, desc: nextData.desc });
+    }
+  } else {
+    // One-time upgrade
+    upg.effect(Game);
+    if(!Game.upgrades) Game.upgrades = [];
+    if(!Game.upgrades.find(u => u.id === upg.id)) {
+      Game.upgrades.push({ ...upg, level: 1 });
+    }
+    Game.upgradeLevels[upg.id] = 1;
+  }
+}
+
+// ── HELPER: desc to show on a card, accounting for current level ─
+function getUpgradeCardDesc(upg) {
+  if(!upg.levels) return upg.desc;
+  const currentLevel = getOwnedLevel(upg.id);
+  const nextLevel = currentLevel + 1;
+  const nextData = upg.levels[nextLevel - 1];
+  return nextData ? nextData.desc : upg.levels[upg.levels.length - 1].desc;
+}
+
+function getUpgradeCardName(upg) {
+  const currentLevel = getOwnedLevel(upg.id);
+  if(!upg.levels || currentLevel === 0) return upg.name;
+  const maxLevel = upg.levels.length;
+  return `${upg.name} <span style="color:var(--accent);font-size:0.6rem;">LV${currentLevel}→${Math.min(currentLevel+1,maxLevel)}</span>`;
+}
+
+function isUpgradeMaxed(upg) {
+  if(!upg.levels) return getOwnedLevel(upg.id) >= 1;
+  return getOwnedLevel(upg.id) >= upg.levels.length;
+}
+
+function isUpgradeOwned(upg) {
+  return getOwnedLevel(upg.id) >= 1;
+}
 
 // ===== EVENTS DATABASE =====
 const EVENTS = [
@@ -3739,11 +3898,15 @@ function drawCdRing(remaining, total, color) {
 function updateRelics() {
   const el = document.getElementById('relics-row');
   el.innerHTML = '';
-  (Game.upgrades||[]).filter(u=>u.tag==='relic').forEach(r => {
+  (Game.upgrades||[]).forEach(r => {
     const div = document.createElement('div');
     div.className = 'relic-icon';
-    div.title = r.name;
-    div.textContent = r.icon;
+    const level = (Game.upgradeLevels && Game.upgradeLevels[r.id]) || 1;
+    const maxLevel = r.levels ? r.levels.length : 1;
+    const levelStr = r.levels && maxLevel > 1 ? `<div style="position:absolute;bottom:-2px;right:-2px;font-size:0.4rem;background:var(--accent);color:#000;border-radius:3px;padding:0 2px;font-family:Orbitron,monospace;font-weight:900;line-height:1.4;">L${level}</div>` : '';
+    div.style.position = 'relative';
+    div.innerHTML = r.icon + levelStr;
+    div.title = `${r.name}${r.levels && maxLevel > 1 ? ` (Lv ${level}/${maxLevel})` : ''}: ${getUpgradeCardDesc(r)}`;
     el.appendChild(div);
   });
 }
@@ -4035,31 +4198,56 @@ function showRewardPicker() {
   const container = document.getElementById('reward-cards');
   container.innerHTML = '';
 
-  // Pick 3 random weighted upgrades
-  const pool = [...UPGRADES];
-  const picked = [];
   const rarityWeights = { common:60, rare:30, epic:8, legendary:2 };
 
+  // Build pool: exclude maxed upgrades; give 3× weight to upgrades the player already has (encourage stacking)
+  const pool = UPGRADES.filter(u => !isUpgradeMaxed(u)).map(u => ({
+    upg: u,
+    weight: (rarityWeights[u.rarity] || 10) * (isUpgradeOwned(u) ? 3 : 1)
+  }));
+
+  const picked = [];
+  const pickedIds = new Set();
+
   while(picked.length < 3 && pool.length > 0) {
-    // Weight by rarity
-    const totalWeight = pool.reduce((s,u)=>s+(rarityWeights[u.rarity]||10),0);
-    let r = Math.random()*totalWeight;
-    let idx = 0;
-    for(let i=0;i<pool.length;i++) {
-      r -= rarityWeights[pool[i].rarity]||10;
-      if(r<=0){idx=i;break;}
+    const totalWeight = pool.reduce((s, e) => s + e.weight, 0);
+    let r = Math.random() * totalWeight;
+    let chosenIdx = pool.length - 1;
+    for(let i = 0; i < pool.length; i++) {
+      r -= pool[i].weight;
+      if(r <= 0) { chosenIdx = i; break; }
     }
-    picked.push(pool.splice(idx,1)[0]);
+    const entry = pool.splice(chosenIdx, 1)[0];
+    if(!pickedIds.has(entry.upg.id)) {
+      pickedIds.add(entry.upg.id);
+      picked.push(entry.upg);
+    }
   }
 
   picked.forEach(upg => {
+    const owned = isUpgradeOwned(upg);
+    const currentLevel = getOwnedLevel(upg.id);
+    const maxLevel = upg.levels ? upg.levels.length : 1;
+    const nextLevel = currentLevel + 1;
+
+    const levelBadge = upg.levels
+      ? `<span style="font-size:0.55rem;background:var(--accent);color:#000;border-radius:4px;padding:1px 5px;font-weight:900;letter-spacing:0.05em;">
+           ${owned ? `LV ${currentLevel} → ${nextLevel}` : `LV 1 / ${maxLevel}`}
+         </span>`
+      : (owned ? `<span style="font-size:0.55rem;color:var(--text2);">OWNED</span>` : '');
+
+    const upgradeBorder = owned ? 'box-shadow:inset 0 0 0 2px var(--accent);' : '';
+
     const card = document.createElement('div');
     card.className = `reward-card rarity-${upg.rarity}`;
+    card.style.cssText = upgradeBorder;
     card.innerHTML = `
       <div class="reward-icon">${upg.icon}</div>
       <div class="reward-info">
-        <div class="reward-name">${upg.name}</div>
-        <div class="reward-desc">${upg.desc}</div>
+        <div class="reward-name" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+          ${upg.name} ${levelBadge}
+        </div>
+        <div class="reward-desc">${getUpgradeCardDesc(upg)}</div>
         <div class="reward-tag tag-${upg.tag}">[${upg.tag.toUpperCase()}] ${upg.rarity.toUpperCase()}</div>
       </div>
     `;
@@ -4072,10 +4260,10 @@ function showRewardPicker() {
 }
 
 function pickReward(upg) {
-  if(Game.upgrades) Game.upgrades.push(upg);
-  upg.effect(Game);
+  applyUpgrade(upg);
   document.getElementById('reward-overlay').classList.add('hidden');
   Audio.playGoldPickup();
+  updateRelics();
   showMap();
   updateMapHeader();
 }
@@ -4095,9 +4283,9 @@ function showShop() {
   grid.innerHTML = '';
   overlay.classList.remove('hidden');
 
-  // Generate 6 shop items
+  // Generate 6 shop items — exclude maxed upgrades
   const shopItems = [];
-  const pool = [...UPGRADES];
+  const pool = UPGRADES.filter(u => !isUpgradeMaxed(u));
   for(let i=0;i<6&&pool.length>0;i++) {
     const idx = Math.floor(Math.random()*pool.length);
     shopItems.push(pool.splice(idx,1)[0]);
@@ -4106,26 +4294,43 @@ function showShop() {
   const prices = { common:20, rare:40, epic:70, legendary:120 };
 
   shopItems.forEach(item => {
+    const owned = isUpgradeOwned(item);
+    const maxed = isUpgradeMaxed(item);
+    const currentLevel = getOwnedLevel(item.id);
+    const maxLevel = item.levels ? item.levels.length : 1;
     const price = Math.floor(prices[item.rarity] * (0.8 + Math.random()*0.4));
+
+    const levelTag = item.levels
+      ? (maxed
+          ? `<span style="color:var(--accent3);font-size:0.55rem;">MAX</span>`
+          : owned
+            ? `<span style="color:var(--accent);font-size:0.55rem;">LV ${currentLevel} → ${currentLevel+1}</span>`
+            : `<span style="color:var(--text2);font-size:0.55rem;">LV 1 / ${maxLevel}</span>`)
+      : (owned ? `<span style="color:var(--text2);font-size:0.55rem;">OWNED</span>` : '');
+
     const el = document.createElement('div');
-    el.className = `shop-item rarity-${item.rarity} ${Game.gold<price?'cant-afford':''}`;
+    el.className = `shop-item rarity-${item.rarity} ${Game.gold<price?'cant-afford':''} ${maxed?'cant-afford':''}`;
     el.innerHTML = `
       <div style="font-size:1.8rem">${item.icon}</div>
-      <div style="font-size:0.7rem;font-weight:700;margin:4px 0;font-family:'Orbitron',monospace;">${item.name}</div>
-      <div style="font-size:0.6rem;color:var(--text2);margin-bottom:6px;">${item.desc}</div>
-      <div class="shop-price">💰 ${price}</div>
+      <div style="font-size:0.7rem;font-weight:700;margin:4px 0;font-family:'Orbitron',monospace;display:flex;align-items:center;gap:4px;justify-content:center;flex-wrap:wrap;">
+        ${item.name} ${levelTag}
+      </div>
+      <div style="font-size:0.6rem;color:var(--text2);margin-bottom:6px;">${getUpgradeCardDesc(item)}</div>
+      <div class="shop-price">${maxed ? '— MAX —' : '💰 ' + price}</div>
     `;
-    el.onclick = () => {
-      if(el.classList.contains('sold')) return;
-      if(Game.gold < price) { spawnFloatText(100,CANVAS_H/2,'Not enough gold!','#ff4455'); return; }
-      Game.gold -= price;
-      item.effect(Game);
-      if(Game.upgrades) Game.upgrades.push(item);
-      el.classList.add('sold');
-      el.innerHTML = '<div style="font-size:2rem">✓</div><div style="color:var(--text2)">Purchased</div>';
-      document.getElementById('shop-gold').textContent = Game.gold;
-      Audio.playGoldPickup();
-    };
+    if(!maxed) {
+      el.onclick = () => {
+        if(el.classList.contains('sold')) return;
+        if(Game.gold < price) { spawnFloatText(100, CANVAS_H/2, 'Not enough gold!', '#ff4455'); return; }
+        Game.gold -= price;
+        applyUpgrade(item);
+        el.classList.add('sold');
+        el.innerHTML = '<div style="font-size:2rem">✓</div><div style="color:var(--text2)">Purchased</div>';
+        document.getElementById('shop-gold').textContent = Game.gold;
+        Audio.playGoldPickup();
+        updateRelics();
+      };
+    }
     grid.appendChild(el);
   });
 }
@@ -4265,6 +4470,7 @@ function startGame() {
     shield: charDef.startShield || 0,
     gold: charDef.startGold,
     upgrades: [],
+    upgradeLevels: {},
     map: generateMap(1),
     currentAct: 1,
     currentNode: null,
